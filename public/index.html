@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#24122b">
+  <title>No Repeats</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/player.css">
+</head>
+<body>
+  <div class="banner" id="offline" hidden>Reconnecting…</div>
+
+  <main class="phone">
+    <section class="screen" id="s-loading">
+      <p class="muted center-msg">Connecting…</p>
+    </section>
+
+    <section class="screen" id="s-join" hidden>
+      <h1 class="wordmark">No Repeats</h1>
+      <p class="lede">Everyone on your team answers alone. Every answer your team doesn’t repeat is a point.</p>
+
+      <label class="field-label" for="name">Your name</label>
+      <input id="name" class="text-input" maxlength="20" autocomplete="given-name" autocapitalize="words" placeholder="e.g. Priya">
+
+      <p class="field-label">Your team</p>
+      <div class="team-pick" id="team-pick"></div>
+
+      <p class="error" id="join-error" role="alert"></p>
+      <button class="btn btn-primary push" id="join-btn" type="button" disabled>Join game</button>
+    </section>
+
+    <section class="screen" id="s-lobby" hidden>
+      <span class="team-badge" id="lobby-badge"></span>
+      <h2 class="headline" id="lobby-hello"></h2>
+      <p class="muted">The host starts the game once everyone’s here. Keep this page open.</p>
+      <div class="roster" id="lobby-roster"></div>
+      <div class="row push">
+        <button class="btn btn-ghost" id="switch-btn" type="button">Switch team</button>
+        <button class="btn btn-ghost" id="leave-btn" type="button">Leave</button>
+      </div>
+    </section>
+
+    <section class="screen" id="s-question" hidden>
+      <div class="q-top">
+        <span id="q-round"></span>
+        <span class="timer-num" id="q-timer" aria-live="off">15</span>
+      </div>
+      <div class="timer-bar"><div id="q-bar"></div></div>
+      <h2 class="question" id="q-text"></h2>
+
+      <form id="answer-form" class="answer-form" autocomplete="off">
+        <input id="answer" class="text-input big" maxlength="60" enterkeyhint="send" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Your answer">
+        <button class="btn btn-primary" id="submit-btn" type="submit">Lock in answer</button>
+        <p class="error" id="answer-error" role="alert"></p>
+      </form>
+
+      <div class="locked" id="locked" hidden>
+        <p class="muted">Locked in</p>
+        <p class="locked-answer" id="locked-answer"></p>
+        <p class="muted">Wait for the timer to finish.</p>
+      </div>
+    </section>
+
+    <section class="screen" id="s-grading" hidden>
+      <p class="big-emoji" aria-hidden="true">📺</p>
+      <h2 class="headline">Eyes on the TV</h2>
+      <p class="muted">The host is checking for repeats.</p>
+      <div class="your-answer">
+        <span class="muted">Your answer</span>
+        <strong id="g-answer"></strong>
+      </div>
+    </section>
+
+    <section class="screen" id="s-results" hidden>
+      <p class="muted" id="r-round"></p>
+      <h2 class="headline" id="r-headline"></h2>
+      <div class="scoreline" id="r-score"></div>
+      <p class="muted" id="r-total"></p>
+      <p class="muted next-up">Next question coming up.</p>
+    </section>
+
+    <section class="screen" id="s-final" hidden>
+      <p class="muted">Final score</p>
+      <h2 class="headline" id="f-headline"></h2>
+      <div class="scoreline" id="f-score"></div>
+      <p class="muted" id="f-points"></p>
+    </section>
+
+    <section class="screen" id="s-kicked" hidden>
+      <h2 class="headline">You were removed from the game</h2>
+      <p class="muted">If that was a mistake, join again.</p>
+      <button class="btn btn-primary push" id="rejoin-btn" type="button">Join again</button>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/player.js"></script>
+</body>
+</html>

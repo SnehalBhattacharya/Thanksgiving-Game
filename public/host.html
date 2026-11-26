@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>No Repeats host</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/host.css">
+</head>
+<body class="host">
+  <div class="banner" id="offline" hidden>Reconnecting to the server…</div>
+
+  <div class="auth" id="auth">
+    <form class="auth-card" id="auth-form">
+      <h1 class="wordmark">No Repeats</h1>
+      <label class="field-label" for="key">Host key</label>
+      <input id="key" class="text-input" type="password" autocomplete="current-password" autofocus>
+      <p class="error" id="auth-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">Open host screen</button>
+    </form>
+  </div>
+
+  <div class="stage" id="stage" hidden>
+    <header class="topbar">
+      <span class="wordmark small">No Repeats</span>
+      <span class="round-label" id="round-label"></span>
+      <div class="tally" id="tally"></div>
+    </header>
+
+    <!-- Waiting room -->
+    <section class="view view-lobby" id="v-lobby" hidden>
+      <div class="join-card">
+        <p class="join-hint">Scan to join</p>
+        <div class="qr" id="qr"></div>
+        <p class="join-url" id="join-url"></p>
+      </div>
+      <div class="lobby-teams" id="lobby-teams"></div>
+      <div class="actions">
+        <button class="btn btn-primary btn-xl" id="start-btn" type="button">Start game</button>
+      </div>
+    </section>
+
+    <!-- Question on screen -->
+    <section class="view view-question" id="v-question" hidden>
+      <div class="countdown" id="countdown">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="54" fill="none" stroke-width="9"></circle>
+          <circle class="ring" id="ring" cx="60" cy="60" r="54" fill="none" stroke-width="9" stroke-linecap="round" stroke-dasharray="339.29"></circle>
+        </svg>
+        <span id="count-num">15</span>
+      </div>
+      <h1 class="big-question" id="big-question"></h1>
+      <div class="progress" id="progress"></div>
+      <div class="actions">
+        <button class="btn btn-ghost" id="end-timer-btn" type="button">End timer now</button>
+        <button class="btn btn-ghost" id="skip-btn" type="button">Skip question</button>
+      </div>
+    </section>
+
+    <!-- Grading -->
+    <section class="view view-grading" id="v-grading" hidden>
+      <h1 class="grading-q" id="grading-q"></h1>
+      <p class="grading-help">Click an answer to see who wrote it. Click ✕ to cross out repeats and answers that don’t fit.</p>
+      <div class="board" id="board"></div>
+      <div class="actions">
+        <button class="btn btn-primary btn-xl" id="lock-btn" type="button">Lock in scores</button>
+      </div>
+    </section>
+
+    <!-- Round result -->
+    <section class="view view-results" id="v-results" hidden>
+      <div class="center-block">
+        <p class="results-round" id="res-round"></p>
+        <h1 class="results-headline" id="res-headline"></h1>
+        <div class="results-score" id="res-score"></div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-ghost" id="regrade-btn" type="button">Back to grading</button>
+        <button class="btn btn-ghost" id="end-btn" type="button">End game</button>
+        <button class="btn btn-primary btn-xl" id="next-btn" type="button">Next question</button>
+      </div>
+    </section>
+
+    <!-- Game over -->
+    <section class="view view-results" id="v-final" hidden>
+      <div class="center-block">
+        <p class="results-round">Final score, rounds won</p>
+        <h1 class="results-headline" id="final-headline"></h1>
+        <div class="results-score" id="final-score"></div>
+        <p class="results-note" id="final-points"></p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary btn-xl" id="new-game-btn" type="button">New game</button>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/host.js"></script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+/* Shared look for the phone and host screens.
+   Palette: aubergine night, marigold (team A), peacock (team B), warm white ink. */
+:root {
+  --bg: #24122b;
+  --bg-raised: #331c3c;
+  --bg-sunk: #1a0c20;
+  --ink: #fff3e3;
+  --ink-soft: rgba(255, 243, 227, 0.7);
+  --ink-faint: rgba(255, 243, 227, 0.42);
+  --line: rgba(255, 243, 227, 0.14);
+  --marigold: #f6a21e;
+  --peacock: #19b0a6;
+  --danger: #ff6b6b;
+  --team: var(--ink);
+  --team-ink: var(--bg);
+  --font: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+[data-team="a"] { --team: var(--marigold); --team-ink: #2a1500; }
+[data-team="b"] { --team: var(--peacock); --team-ink: #00201d; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse 120% 55% at 50% -12%, rgba(246, 162, 30, 0.1), transparent 62%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+p { margin: 0; }
+
+/* The two-tone bar under the name stands for the two teams. */
+.wordmark {
+  margin: 0;
+  font-size: clamp(2.6rem, 11vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.95;
+}
+.wordmark::after {
+  content: "";
+  display: block;
+  width: 3.1em;
+  height: 0.13em;
+  margin-top: 0.2em;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--marigold) 50%, var(--peacock) 50%);
+}
+
+.btn {
+  appearance: none;
+  border: 0;
+  border-radius: 14px;
+  padding: 16px 22px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.btn-primary { background: var(--team); color: var(--team-ink); }
+.btn-ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+.btn-ghost:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--ink-faint); }
+
+:focus-visible { outline: 3px solid var(--marigold); outline-offset: 3px; }
+
+.text-input {
+  width: 100%;
+  padding: 15px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-sunk);
+  font-size: 1.15rem; /* 16px+ stops iPhones from zooming in */
+}
+.text-input::placeholder { color: var(--ink-faint); }
+.text-input:focus { outline: none; border-color: var(--ink-soft); }
+.text-input:disabled { opacity: 0.5; }
+
+.field-label { display: block; margin: 24px 0 8px; font-weight: 600; font-size: 0.95rem; color: var(--ink-soft); }
+.muted { color: var(--ink-soft); }
+.error { min-height: 1.45em; margin: 10px 0; color: var(--danger); font-weight: 600; }
+.empty { color: var(--ink-faint); }
+
+.banner {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px 8px;
+  background: var(--danger);
+  color: #2b0000;
+  text-align: center;
+  font-weight: 700;
+}
+
+/* Score blocks used on results screens */
+.score {
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--bg-raised);
+  border-top: 6px solid var(--team);
+}
+.score-num { font-size: 3.4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.score-name { margin-top: 6px; font-weight: 700; color: var(--ink-soft); }
+.score.won { background: var(--team); color: var(--team-ink); }
+.score.won .score-name { color: inherit; opacity: 0.78; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
