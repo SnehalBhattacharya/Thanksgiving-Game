@@ -4,12 +4,12 @@ const http = require('http');
 const crypto = require('crypto');
 const express = require('express');
 const { Server } = require('socket.io');
-const QUESTIONS = require('./questions');
+const RAW_QUESTIONS = require('./questions');
 
 // ---------- Settings you can change ----------
 const PORT = process.env.PORT || 3000;
 const ADMIN_KEY = process.env.ADMIN_KEY || 'turkey'; // set ADMIN_KEY on Render
-const ROUND_SECONDS = 15;
+const ROUND_SECONDS = 15; // default time per question
 const MAX_PER_TEAM = 8;
 const TEAMS = {
   a: { id: 'a', name: 'Guys' },
@@ -17,7 +17,8 @@ const TEAMS = {
 };
 // ---------------------------------------------
 
-const GRACE_MS = 1500; // extra time for slow phones to send their final answer
+const GRACE_MS = 1500; // extra time for slow phones to send a last-second lock-in
+const QUESTIONS = RAW_QUESTIONS.map((q) => (typeof q === 'string' ? { text: q } : q)).filter((q) => q && q.text);
 
 const app = express();
 const server = http.createServer(app);
@@ -34,6 +35,7 @@ let roundNum = 0;
 let usedQuestions = new Set();
 let scores = freshScores();
 let lastResult = null;
+let history = []; // one entry per scored round, used for player stats
 let questionTimer = null;
 let autoEndTimer = null;
 
@@ -62,8 +64,8 @@ function normalize(text) {
   return t || text.toLowerCase();
 }
 
-function pickQuestion(exclude) {
-  const all = QUESTIONS.map((q, i) => i).filter((i) => QUESTIONS[i] !== exclude);
+function pickQuestion(excludeText) {
+  const all = QUESTIONS.map((q, i) => i).filter((i) => QUESTIONS[i].text !== excludeText);
   let pool = all.filter((i) => !usedQuestions.has(i));
   if (pool.length === 0) {
     usedQuestions = new Set();
@@ -75,10 +77,51 @@ function pickQuestion(exclude) {
   return QUESTIONS[i];
 }
 
+// An answer counts unless the host marked it as a repeat or wrong.
 function tallies() {
   const t = { a: 0, b: 0 };
-  if (round) for (const g of round.groups) if (!g.struck) t[g.team]++;
+  if (round) for (const g of round.groups) if (!g.mark) t[g.team]++;
   return t;
+}
+
+// What each player's answer was worth this round.
+function roundCredits() {
+  const credits = {};
+  for (const pid of round.present) credits[pid] = 'none';
+  for (const g of round.groups) {
+    for (const pid of g.playerIds) {
+      if (g.mark === 'wrong') credits[pid] = 'wrong';
+      else if (g.mark === 'repeat' || g.playerIds.length > 1) credits[pid] = 'repeat';
+      else credits[pid] = 'unique';
+    }
+  }
+  return credits;
+}
+
+// Per-player stats from every scored round: unique answers, current streak, best streak.
+function computeStats() {
+  const per = new Map();
+  for (const h of history) {
+    for (const [pid, credit] of Object.entries(h.credits)) {
+      let s = per.get(pid);
+      if (!s) {
+        s = { id: pid, name: h.names[pid], team: h.teams[pid], unique: 0, answered: 0, streak: 0, best: 0 };
+        per.set(pid, s);
+      }
+      s.name = h.names[pid];
+      s.team = h.teams[pid];
+      if (credit !== 'none') s.answered++;
+      if (credit === 'unique') {
+        s.unique++;
+        s.streak++;
+        s.best = Math.max(s.best, s.streak);
+      } else {
+        s.streak = 0;
+      }
+    }
+    for (const s of per.values()) if (!(s.id in h.credits)) s.streak = 0; // missed the round
+  }
+  return [...per.values()].sort((x, y) => y.unique - x.unique || y.best - x.best || x.name.localeCompare(y.name));
 }
 
 // ---------- What each screen gets to see ----------
@@ -93,7 +136,8 @@ function baseView() {
     phase,
     teams: TEAMS,
     maxPerTeam: MAX_PER_TEAM,
-    roundSeconds: ROUND_SECONDS,
+    roundSeconds: round ? round.seconds : ROUND_SECONDS,
+    practice: !!(round && round.practice),
     players: playerList(),
     scores,
     roundNum,
@@ -106,13 +150,14 @@ function baseView() {
 
 function hostView() {
   const v = baseView();
+  v.stats = computeStats();
   if (round) {
     v.progress = playerList().map((p) => {
       const a = round.answers.get(p.id);
-      return { ...p, submitted: !!(a && a.final) };
+      return { ...p, submitted: !!a };
     });
     if (phase === 'grading' || phase === 'results') {
-      v.groups = round.groups;
+      v.groups = round.groups.map(({ playerIds, ...g }) => g);
       v.noAnswer = round.noAnswer;
       v.tallies = tallies();
     }
@@ -127,7 +172,12 @@ function playerView(pid) {
   if (p && round) {
     const a = round.answers.get(p.id);
     v.myAnswer = a ? a.text : '';
-    v.mySubmitted = !!(a && a.final);
+    v.mySubmitted = !!a;
+    v.myCredit = round.credits ? round.credits[p.id] || null : null;
+  }
+  if (p) {
+    const mine = computeStats().find((s) => s.id === p.id);
+    v.myStats = mine || { unique: 0, answered: 0, streak: 0, best: 0 };
   }
   return v;
 }
@@ -146,20 +196,27 @@ function clearTimers() {
   clearTimeout(autoEndTimer);
 }
 
-function startQuestion(isSkip) {
+// mode: 'next' (new scored round), 'skip' (swap the current question), 'practice'
+function startQuestion(mode) {
   clearTimers();
-  if (!isSkip) roundNum++;
-  const question = pickQuestion(isSkip && round ? round.question : null);
+  const practice = mode === 'practice' || (mode === 'skip' && round && round.practice);
+  if (mode === 'next') roundNum++;
+  const q = pickQuestion(mode === 'skip' && round ? round.question : null);
+  const seconds = Number(q.seconds) > 0 ? Number(q.seconds) : ROUND_SECONDS;
   round = {
-    num: roundNum,
-    question,
-    endsAt: Date.now() + ROUND_SECONDS * 1000,
-    answers: new Map(), // playerId -> { text, final }
+    num: practice ? 0 : roundNum,
+    practice,
+    question: q.text,
+    seconds,
+    endsAt: Date.now() + seconds * 1000,
+    answers: new Map(), // playerId -> { text } (only locked-in answers)
     groups: [],
     noAnswer: { a: [], b: [] },
+    present: [],
+    credits: null,
   };
   phase = 'question';
-  questionTimer = setTimeout(endQuestion, ROUND_SECONDS * 1000 + GRACE_MS);
+  questionTimer = setTimeout(endQuestion, seconds * 1000 + GRACE_MS);
   broadcast();
 }
 
@@ -168,18 +225,20 @@ function endQuestion() {
   clearTimers();
   const byKey = new Map();
   round.noAnswer = { a: [], b: [] };
+  round.present = [...players.keys()];
   for (const p of players.values()) {
     const ans = round.answers.get(p.id);
-    const text = ans ? cleanText(ans.text, 60) : '';
-    if (!text) {
+    if (!ans) {
       round.noAnswer[p.team].push(p.name);
       continue;
     }
-    const key = p.team + ':' + normalize(text);
+    const key = p.team + ':' + normalize(ans.text);
     if (!byKey.has(key)) {
-      byKey.set(key, { id: 'g' + byKey.size, team: p.team, text, players: [], struck: false });
+      byKey.set(key, { id: 'g' + byKey.size, team: p.team, text: ans.text, players: [], playerIds: [], mark: null });
     }
-    byKey.get(key).players.push(p.name);
+    const g = byKey.get(key);
+    g.players.push(p.name);
+    g.playerIds.push(p.id);
   }
   round.groups = [...byKey.values()].sort((x, y) => x.text.localeCompare(y.text));
   phase = 'grading';
@@ -190,7 +249,7 @@ function endQuestion() {
 function checkAllSubmitted() {
   if (phase !== 'question' || !round) return;
   const active = [...players.values()].filter((p) => p.connected);
-  if (active.length && active.every((p) => round.answers.get(p.id)?.final)) {
+  if (active.length && active.every((p) => round.answers.has(p.id))) {
     clearTimeout(autoEndTimer);
     autoEndTimer = setTimeout(endQuestion, 1000);
   }
@@ -200,20 +259,39 @@ function lockScores() {
   if (phase !== 'grading') return;
   const t = tallies();
   const winner = t.a > t.b ? 'a' : t.b > t.a ? 'b' : 'tie';
-  scores.a.points += t.a;
-  scores.b.points += t.b;
-  if (winner !== 'tie') scores[winner].rounds++;
-  lastResult = { roundNum: round.num, question: round.question, a: t.a, b: t.b, winner };
+  round.credits = roundCredits();
+  if (!round.practice) {
+    scores.a.points += t.a;
+    scores.b.points += t.b;
+    if (winner !== 'tie') scores[winner].rounds++;
+    const names = {};
+    const teams = {};
+    for (const pid of Object.keys(round.credits)) {
+      const p = players.get(pid);
+      if (p) {
+        names[pid] = p.name;
+        teams[pid] = p.team;
+      }
+    }
+    for (const pid of Object.keys(round.credits)) if (!names[pid]) delete round.credits[pid];
+    history.push({ roundNum: round.num, credits: round.credits, names, teams });
+  }
+  lastResult = { roundNum: round.num, practice: round.practice, question: round.question, a: t.a, b: t.b, winner };
   phase = 'results';
   broadcast();
 }
 
 // Undo the last lock so the host can fix grading.
 function regrade() {
-  if (phase !== 'results' || !lastResult || lastResult.roundNum !== round.num) return;
-  scores.a.points -= lastResult.a;
-  scores.b.points -= lastResult.b;
-  if (lastResult.winner !== 'tie') scores[lastResult.winner].rounds--;
+  if (phase !== 'results' || !lastResult || !round) return;
+  if (!lastResult.practice) {
+    scores.a.points -= lastResult.a;
+    scores.b.points -= lastResult.b;
+    if (lastResult.winner !== 'tie') scores[lastResult.winner].rounds--;
+    const last = history[history.length - 1];
+    if (last && last.roundNum === round.num) history.pop();
+  }
+  round.credits = null;
   lastResult = null;
   phase = 'grading';
   broadcast();
@@ -267,23 +345,18 @@ io.on('connection', (socket) => {
     players.delete(p.id);
     socket.data.playerId = null;
     broadcast();
+    checkAllSubmitted();
   });
 
-  socket.on('player:draft', (data) => {
-    const p = me();
-    if (!p || phase !== 'question' || Date.now() > round.endsAt + GRACE_MS) return;
-    const existing = round.answers.get(p.id);
-    if (existing && existing.final) return;
-    round.answers.set(p.id, { text: cleanText(data && data.text, 60), final: false });
-  });
-
+  // Only locked-in answers count. Half-typed answers are ignored.
   socket.on('player:submit', (data, ack) => {
     const p = me();
     if (!p || phase !== 'question') return reply(ack, { ok: false, error: 'This round is over.' });
-    if (Date.now() > round.endsAt + GRACE_MS) return reply(ack, { ok: false, error: "Time's up." });
+    if (Date.now() > round.endsAt + GRACE_MS) return reply(ack, { ok: false, error: 'Time’s up.' });
+    if (round.answers.has(p.id)) return reply(ack, { ok: false, error: 'You already locked in.' });
     const text = cleanText(data && data.text, 60);
     if (!text) return reply(ack, { ok: false, error: 'Type an answer first.' });
-    round.answers.set(p.id, { text, final: true });
+    round.answers.set(p.id, { text });
     reply(ack, { ok: true });
     broadcast();
     checkAllSubmitted();
@@ -313,17 +386,20 @@ io.on('connection', (socket) => {
     });
 
   hostOn('host:start', () => {
-    if (phase === 'lobby' || phase === 'results') startQuestion(false);
+    if (phase === 'lobby' || phase === 'results') startQuestion('next');
+  });
+  hostOn('host:practice', () => {
+    if (phase === 'lobby') startQuestion('practice');
   });
   hostOn('host:skip', () => {
-    if (phase === 'question') startQuestion(true);
+    if (phase === 'question') startQuestion('skip');
   });
   hostOn('host:endTimer', () => endQuestion());
-  hostOn('host:toggleStrike', ({ groupId }) => {
+  hostOn('host:mark', ({ groupId, mark }) => {
     if (phase !== 'grading' || !round) return;
     const g = round.groups.find((x) => x.id === groupId);
     if (!g) return;
-    g.struck = !g.struck;
+    g.mark = mark === 'repeat' || mark === 'wrong' ? mark : null;
     broadcast();
   });
   hostOn('host:lock', () => lockScores());
@@ -341,6 +417,7 @@ io.on('connection', (socket) => {
     roundNum = 0;
     scores = freshScores();
     lastResult = null;
+    history = [];
     broadcast();
   });
   hostOn('host:kick', ({ playerId }) => {

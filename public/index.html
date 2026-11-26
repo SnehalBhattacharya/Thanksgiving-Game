@@ -55,6 +55,7 @@
       <form id="answer-form" class="answer-form" autocomplete="off">
         <input id="answer" class="text-input big" maxlength="60" enterkeyhint="send" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Your answer">
         <button class="btn btn-primary" id="submit-btn" type="submit">Lock in answer</button>
+        <p class="muted hint" id="answer-hint">Only locked-in answers count.</p>
         <p class="error" id="answer-error" role="alert"></p>
       </form>
 
@@ -79,6 +80,12 @@
       <p class="muted" id="r-round"></p>
       <h2 class="headline" id="r-headline"></h2>
       <div class="scoreline" id="r-score"></div>
+      <div class="your-answer" id="r-mine">
+        <span class="muted">Your answer</span>
+        <strong id="r-answer"></strong>
+        <span class="credit" id="r-credit"></span>
+      </div>
+      <p class="streak" id="r-streak" hidden></p>
       <p class="muted" id="r-total"></p>
       <p class="muted next-up">Next question coming up.</p>
     </section>
@@ -88,6 +95,11 @@
       <h2 class="headline" id="f-headline"></h2>
       <div class="scoreline" id="f-score"></div>
       <p class="muted" id="f-points"></p>
+      <div class="your-answer">
+        <span class="muted">Your game</span>
+        <strong id="f-mine"></strong>
+        <span class="muted" id="f-streak"></span>
+      </div>
     </section>
 
     <section class="screen" id="s-kicked" hidden>

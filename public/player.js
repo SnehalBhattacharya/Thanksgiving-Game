@@ -14,8 +14,6 @@ let helloPending = false;
 let kicked = false;
 let currentRoundKey = null;
 let timerRaf = null;
-let draftTimer = null;
-let autoSubmitted = false;
 
 function read(key) { try { return store.getItem(key); } catch { return null; } }
 function write(key, value) {
@@ -171,10 +169,9 @@ $('leave-btn').addEventListener('click', () => {
 
 // Question
 function renderQuestion() {
-  const key = `${state.roundNum}|${state.question}`;
+  const key = `${state.practice}|${state.roundNum}|${state.question}`;
   if (key !== currentRoundKey) {
     currentRoundKey = key;
-    autoSubmitted = false;
     $('answer').value = state.myAnswer || '';
     $('answer').disabled = false;
     $('submit-btn').disabled = false;
@@ -182,7 +179,7 @@ function renderQuestion() {
     $('answer-error').textContent = '';
     setTimeout(() => $('answer').focus(), 60);
   }
-  $('q-round').textContent = `Round ${state.roundNum}`;
+  $('q-round').textContent = state.practice ? 'Practice round' : `Round ${state.roundNum}`;
   $('q-text').textContent = state.question;
 
   const submitted = !!state.mySubmitted;
@@ -210,10 +207,6 @@ function startTimer() {
 
 function onTimeUp() {
   document.body.classList.remove('hurry');
-  if (!state.mySubmitted && !autoSubmitted && $('answer').value.trim()) {
-    autoSubmitted = true;
-    submitAnswer();
-  }
   $('answer').disabled = true;
   $('submit-btn').disabled = true;
   $('submit-btn').textContent = 'Time’s up';
@@ -234,12 +227,7 @@ $('answer-form').addEventListener('submit', (e) => {
   $('answer').blur();
 });
 
-// Send what's typed so far, so an answer still counts if the phone locks before the timer ends.
-$('answer').addEventListener('input', () => {
-  $('answer-error').textContent = '';
-  clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => socket.emit('player:draft', { text: $('answer').value }), 250);
-});
+$('answer').addEventListener('input', () => { $('answer-error').textContent = ''; });
 
 // Grading
 function renderGrading() {
@@ -260,15 +248,39 @@ function setHeadline(node, text, teamId) {
   else delete node.dataset.team;
 }
 
+const CREDIT_TEXT = {
+  unique: 'Unique, it counted',
+  repeat: 'Repeat, someone on your team had it too',
+  wrong: 'Marked wrong',
+  none: 'You didn’t lock in an answer',
+};
+
 function renderResults() {
   const r = state.lastResult;
   if (!r) return;
   const t = state.teams;
-  $('r-round').textContent = `Round ${r.roundNum}`;
-  if (r.winner === 'tie') setHeadline($('r-headline'), 'It’s a tie', null);
-  else setHeadline($('r-headline'), `${t[r.winner].name} win the round`, r.winner);
+  if (r.practice) {
+    $('r-round').textContent = 'Practice round, doesn’t count';
+    setHeadline($('r-headline'), 'Practice done', null);
+  } else {
+    $('r-round').textContent = `Round ${r.roundNum}`;
+    if (r.winner === 'tie') setHeadline($('r-headline'), 'It’s a tie', null);
+    else setHeadline($('r-headline'), `${t[r.winner].name} win the round`, r.winner);
+  }
   $('r-score').replaceChildren(scoreBlock('a', r.a, r.winner === 'a'), scoreBlock('b', r.b, r.winner === 'b'));
-  $('r-total').textContent = `Rounds won so far: ${t.a.name} ${state.scores.a.rounds}, ${t.b.name} ${state.scores.b.rounds}`;
+
+  $('r-answer').textContent = state.myAnswer || 'No answer';
+  const credit = state.myCredit || 'none';
+  $('r-credit').textContent = CREDIT_TEXT[credit] || '';
+  $('r-credit').dataset.credit = credit;
+
+  const streak = state.myStats ? state.myStats.streak : 0;
+  $('r-streak').hidden = r.practice || streak < 2;
+  $('r-streak').textContent = `You’re on a streak: ${streak} unique answers in a row`;
+
+  $('r-total').textContent = r.practice
+    ? 'Scores start with round 1.'
+    : `Rounds won so far: ${t.a.name} ${state.scores.a.rounds}, ${t.b.name} ${state.scores.b.rounds}`;
 }
 
 function overallWinner(s) {
@@ -285,4 +297,7 @@ function renderFinal() {
   else setHeadline($('f-headline'), `${t[w].name} win the game`, w);
   $('f-score').replaceChildren(scoreBlock('a', s.a.rounds, w === 'a'), scoreBlock('b', s.b.rounds, w === 'b'));
   $('f-points').textContent = `Rounds won above. Unique answers across the game: ${t.a.name} ${s.a.points}, ${t.b.name} ${s.b.points}.`;
+  const m = state.myStats || { unique: 0, best: 0 };
+  $('f-mine').textContent = `${m.unique} unique ${m.unique === 1 ? 'answer' : 'answers'}`;
+  $('f-streak').textContent = m.best >= 2 ? `Best streak: ${m.best} in a row` : '';
 }

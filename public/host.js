@@ -9,7 +9,7 @@ let clockOffset = 0;
 let raf = null;
 let expanded = new Set();
 let boardRoundKey = null;
-let qrMade = false;
+const qrMade = {};
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -17,8 +17,15 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
+function button(cls, text, onClick) {
+  const b = el('button', cls, text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
 function savedKey() { try { return sessionStorage.getItem(KEY_STORE); } catch { return null; } }
 function saveKey(k) { try { k ? sessionStorage.setItem(KEY_STORE, k) : sessionStorage.removeItem(KEY_STORE); } catch { /* ignore */ } }
+function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
 
 // ---------- Sign in ----------
 function auth(key, fromForm) {
@@ -56,6 +63,7 @@ socket.on('host:state', (s) => {
 
 // ---------- Buttons ----------
 $('start-btn').addEventListener('click', () => socket.emit('host:start'));
+$('practice-btn').addEventListener('click', () => socket.emit('host:practice'));
 $('next-btn').addEventListener('click', () => socket.emit('host:start'));
 $('skip-btn').addEventListener('click', () => socket.emit('host:skip'));
 $('end-timer-btn').addEventListener('click', () => socket.emit('host:endTimer'));
@@ -68,6 +76,18 @@ $('new-game-btn').addEventListener('click', () => {
   if (confirm('Start a new game? Scores reset and everyone stays on their team.')) socket.emit('host:newGame');
 });
 
+// Players and join code overlay
+function openOverlay() {
+  $('overlay').hidden = false;
+  renderOverlay();
+  $('overlay-close').focus();
+}
+function closeOverlay() { $('overlay').hidden = true; }
+$('players-btn').addEventListener('click', openOverlay);
+$('overlay-close').addEventListener('click', closeOverlay);
+$('overlay').addEventListener('click', (e) => { if (e.target === $('overlay')) closeOverlay(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeOverlay(); });
+
 // ---------- Rendering ----------
 const VIEWS = { lobby: 'v-lobby', question: 'v-question', grading: 'v-grading', results: 'v-results', final: 'v-final' };
 
@@ -76,7 +96,12 @@ function render() {
   for (const id of Object.values(VIEWS)) $(id).hidden = id !== VIEWS[state.phase];
   if (state.phase !== 'question') cancelAnimationFrame(raf);
 
-  $('round-label').textContent = state.phase === 'lobby' ? 'Waiting room' : `Round ${state.roundNum}`;
+  let label = `Round ${state.roundNum}`;
+  if (state.phase === 'lobby') label = 'Waiting room';
+  else if (state.phase === 'final') label = `Game over after ${plural(state.roundNum, 'round', 'rounds')}`;
+  else if (state.practice) label = 'Practice round';
+  $('round-label').textContent = label;
+  $('players-btn').hidden = state.phase === 'lobby';
   renderTally();
 
   if (state.phase === 'lobby') renderLobby();
@@ -84,6 +109,8 @@ function render() {
   else if (state.phase === 'grading') renderGrading();
   else if (state.phase === 'results') renderResults();
   else if (state.phase === 'final') renderFinal();
+
+  if (!$('overlay').hidden) renderOverlay();
 }
 
 function renderTally() {
@@ -99,22 +126,18 @@ function renderTally() {
   }
 }
 
-function teamMembers(team) {
-  return state.players.filter((p) => p.team === team);
+function makeQR(containerId) {
+  if (qrMade[containerId] || !window.QRCode) return;
+  new QRCode($(containerId), { text: location.origin, width: 320, height: 320, colorDark: '#24122b', colorLight: '#fff3e3' });
+  qrMade[containerId] = true;
 }
 
-// Waiting room
-function renderLobby() {
-  if (!qrMade && window.QRCode) {
-    new QRCode($('qr'), { text: location.origin, width: 320, height: 320, colorDark: '#24122b', colorLight: '#fff3e3' });
-    qrMade = true;
-  }
-  $('join-url').textContent = location.host;
-
-  const wrap = $('lobby-teams');
-  wrap.replaceChildren();
+// Team rosters with online status and a remove button. Used in the waiting room and the overlay.
+function renderTeamPanels(container) {
+  container.replaceChildren();
   for (const t of Object.values(state.teams)) {
-    const members = teamMembers(t.id);
+    const members = state.players.filter((p) => p.team === t.id);
+    const online = members.filter((p) => p.connected).length;
     const panel = el('div', 'team-panel');
     panel.dataset.team = t.id;
     const head = el('div', 'team-panel-head');
@@ -127,25 +150,41 @@ function renderLobby() {
       for (const p of members) {
         const li = el('li', p.connected ? 'chip' : 'chip offline');
         li.append(el('span', '', p.name));
-        const x = el('button', 'chip-x', '✕');
-        x.type = 'button';
-        x.title = `Remove ${p.name}`;
-        x.setAttribute('aria-label', `Remove ${p.name}`);
-        x.addEventListener('click', () => {
+        if (!p.connected) li.append(el('span', 'chip-status', 'offline'));
+        const x = button('chip-x', '✕', () => {
           if (confirm(`Remove ${p.name} from the game?`)) socket.emit('host:kick', { playerId: p.id });
         });
+        x.title = `Remove ${p.name}`;
+        x.setAttribute('aria-label', `Remove ${p.name}`);
         li.append(x);
         ul.append(li);
       }
       panel.append(ul);
+      if (online < members.length) panel.append(el('p', 'panel-note', `${online} of ${members.length} connected`));
     }
-    wrap.append(panel);
+    container.append(panel);
   }
-  $('start-btn').disabled = state.players.length === 0;
+}
+
+// Waiting room
+function renderLobby() {
+  makeQR('qr');
+  $('join-url').textContent = location.host;
+  renderTeamPanels($('lobby-teams'));
+  const none = state.players.length === 0;
+  $('start-btn').disabled = none;
+  $('practice-btn').disabled = none;
+}
+
+function renderOverlay() {
+  makeQR('qr-overlay');
+  $('join-url-overlay').textContent = location.host;
+  renderTeamPanels($('overlay-teams'));
 }
 
 // Question
 function renderQuestion() {
+  $('q-practice').hidden = !state.practice;
   $('big-question').textContent = state.question;
 
   const prog = $('progress');
@@ -184,7 +223,7 @@ function startCountdown() {
 
 // Grading
 function renderGrading() {
-  const key = `${state.roundNum}|${state.question}`;
+  const key = `${state.practice}|${state.roundNum}|${state.question}`;
   if (key !== boardRoundKey) {
     boardRoundKey = key;
     expanded = new Set();
@@ -218,29 +257,36 @@ function renderGrading() {
   }
 }
 
-function answerCard(g) {
-  const card = el('div', g.struck ? 'card struck' : 'card');
-  const row = el('div', 'card-row');
+const MARK_LABEL = { repeat: 'Repeat', wrong: 'Wrong' };
 
-  const main = el('button', 'card-main');
-  main.type = 'button';
-  main.setAttribute('aria-expanded', String(expanded.has(g.id)));
-  main.title = 'Show who wrote this';
-  main.append(el('span', 'card-text', g.text));
-  if (g.players.length > 1) main.append(el('span', 'card-count', `×${g.players.length}`));
-  main.addEventListener('click', () => {
+function answerCard(g) {
+  const card = el('div', g.mark ? `card marked mark-${g.mark}` : 'card');
+
+  const main = button('card-main', null, () => {
     if (expanded.has(g.id)) expanded.delete(g.id);
     else expanded.add(g.id);
     renderGrading();
   });
+  main.setAttribute('aria-expanded', String(expanded.has(g.id)));
+  main.title = 'Show who wrote this';
+  main.append(el('span', 'card-text', g.text));
+  if (g.players.length > 1) main.append(el('span', 'card-count', `×${g.players.length}`));
 
-  const strike = el('button', 'card-strike', '✕');
-  strike.type = 'button';
-  strike.title = g.struck ? 'Count this answer again' : 'Cross out';
-  strike.setAttribute('aria-label', g.struck ? `Count ${g.text} again` : `Cross out ${g.text}`);
-  strike.addEventListener('click', () => socket.emit('host:toggleStrike', { groupId: g.id }));
+  const actions = el('div', 'card-actions');
+  if (g.mark) {
+    actions.append(
+      el('span', 'card-mark', MARK_LABEL[g.mark]),
+      button('card-btn card-undo', 'Undo', () => socket.emit('host:mark', { groupId: g.id, mark: null }))
+    );
+  } else {
+    actions.append(
+      button('card-btn', 'Repeat', () => socket.emit('host:mark', { groupId: g.id, mark: 'repeat' })),
+      button('card-btn', 'Wrong', () => socket.emit('host:mark', { groupId: g.id, mark: 'wrong' }))
+    );
+  }
 
-  row.append(main, strike);
+  const row = el('div', 'card-row');
+  row.append(main, actions);
   card.append(row);
   if (expanded.has(g.id)) card.append(el('p', 'card-who', g.players.join(', ')));
   return card;
@@ -260,13 +306,28 @@ function setHeadline(node, text, teamId) {
   else delete node.dataset.team;
 }
 
+function streakLine() {
+  const hot = (state.stats || []).filter((s) => s.streak >= 2).sort((x, y) => y.streak - x.streak).slice(0, 4);
+  if (!hot.length) return '';
+  return 'On a streak: ' + hot.map((s) => `${s.name}, ${s.streak} unique in a row`).join('; ');
+}
+
 function renderResults() {
   const r = state.lastResult;
   if (!r) return;
-  $('res-round').textContent = `Round ${r.roundNum}: ${r.question}`;
-  if (r.winner === 'tie') setHeadline($('res-headline'), 'It’s a tie', null);
-  else setHeadline($('res-headline'), `${state.teams[r.winner].name} win the round`, r.winner);
+  if (r.practice) {
+    $('res-round').textContent = `Practice round: ${r.question}`;
+    setHeadline($('res-headline'), 'Practice round done', null);
+    $('res-note').textContent = 'This one doesn’t count. Scores start with round 1.';
+  } else {
+    $('res-round').textContent = `Round ${r.roundNum}: ${r.question}`;
+    if (r.winner === 'tie') setHeadline($('res-headline'), 'It’s a tie', null);
+    else setHeadline($('res-headline'), `${state.teams[r.winner].name} win the round`, r.winner);
+    $('res-note').textContent = streakLine();
+  }
   $('res-score').replaceChildren(scoreBlock('a', r.a, r.winner === 'a'), scoreBlock('b', r.b, r.winner === 'b'));
+  $('next-btn').textContent = r.practice ? 'Start game' : 'Next question';
+  $('end-btn').hidden = !!r.practice;
 }
 
 function overallWinner(s) {
@@ -281,6 +342,37 @@ function renderFinal() {
   const w = overallWinner(s);
   if (w === 'tie') setHeadline($('final-headline'), 'It’s a tie game', null);
   else setHeadline($('final-headline'), `${t[w].name} win the game`, w);
-  $('final-score').replaceChildren(scoreBlock('a', s.a.rounds, w === 'a'), scoreBlock('b', s.b.rounds, w === 'b'));
-  $('final-points').textContent = `Unique answers across the game: ${t.a.name} ${s.a.points}, ${t.b.name} ${s.b.points}`;
+
+  const stats = state.stats || [];
+  const top = stats[0];
+  const bestStreak = [...stats].sort((x, y) => y.best - x.best)[0];
+  const notes = [];
+  if (top && top.unique > 0) notes.push(`Most unique answers: ${top.name} with ${top.unique}`);
+  if (bestStreak && bestStreak.best >= 2) notes.push(`Longest streak: ${bestStreak.name}, ${bestStreak.best} in a row`);
+  $('final-mvp').textContent = notes.join('. ');
+
+  const cols = $('final-cols');
+  cols.replaceChildren();
+  for (const team of Object.values(t)) {
+    const col = el('div', w === team.id ? 'final-col won' : 'final-col');
+    col.dataset.team = team.id;
+    const head = el('div', 'final-col-head');
+    const big = el('div', 'final-col-num', String(s[team.id].rounds));
+    const label = el('div', 'final-col-label');
+    label.append(el('strong', '', team.name), el('span', '', `${plural(s[team.id].rounds, 'round', 'rounds')} won, ${plural(s[team.id].points, 'unique answer', 'unique answers')}`));
+    head.append(big, label);
+    col.append(head);
+
+    const list = el('ol', 'leaders');
+    const mine = stats.filter((x) => x.team === team.id);
+    if (!mine.length) list.append(el('li', 'empty', 'No scored answers yet.'));
+    for (const p of mine) {
+      const li = el('li');
+      li.append(el('span', 'leader-name', p.name), el('span', 'leader-num', plural(p.unique, 'unique', 'unique')));
+      if (p.best >= 2) li.append(el('span', 'leader-streak', `best streak ${p.best}`));
+      list.append(li);
+    }
+    col.append(list);
+    cols.append(col);
+  }
 }

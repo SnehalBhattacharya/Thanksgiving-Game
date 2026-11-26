@@ -80,7 +80,7 @@ body.hurry .timer-num { color: var(--danger); }
 body.hurry .timer-bar > div { background: var(--danger); }
 .question {
   margin: 0 0 24px;
-  font-size: clamp(1.7rem, 7.5vw, 2.2rem);
+  font-size: clamp(2rem, 8.5vw, 2.5rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -88,6 +88,7 @@ body.hurry .timer-bar > div { background: var(--danger); }
 }
 .answer-form { display: flex; flex-direction: column; gap: 12px; }
 .answer-form .error { margin: 0; }
+.hint { font-size: 0.95rem; }
 .text-input.big { padding: 18px; font-size: 1.4rem; }
 .locked { padding: 20px; border-radius: 16px; background: var(--bg-raised); border-left: 6px solid var(--team); }
 .locked-answer { margin: 4px 0 8px; font-size: 1.8rem; font-weight: 800; overflow-wrap: anywhere; }
@@ -100,3 +101,8 @@ body.hurry .timer-bar > div { background: var(--danger); }
 /* Results */
 .scoreline { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0 18px; }
 .next-up { margin-top: auto; }
+.credit { font-weight: 700; }
+.credit[data-credit="unique"] { color: var(--team); }
+.credit[data-credit="repeat"], .credit[data-credit="wrong"] { color: var(--danger); }
+.streak { margin: 14px 0 4px; font-size: 1.2rem; font-weight: 800; color: var(--team); }
+#s-results .your-answer, #s-final .your-answer { margin: 0 0 16px; }

@@ -29,6 +29,7 @@
       <span class="wordmark small">No Repeats</span>
       <span class="round-label" id="round-label"></span>
       <div class="tally" id="tally"></div>
+      <button class="btn btn-ghost btn-sm" id="players-btn" type="button">Players and join code</button>
     </header>
 
     <!-- Waiting room -->
@@ -40,12 +41,14 @@
       </div>
       <div class="lobby-teams" id="lobby-teams"></div>
       <div class="actions">
+        <button class="btn btn-ghost btn-xl" id="practice-btn" type="button">Practice round</button>
         <button class="btn btn-primary btn-xl" id="start-btn" type="button">Start game</button>
       </div>
     </section>
 
     <!-- Question on screen -->
     <section class="view view-question" id="v-question" hidden>
+      <p class="practice-tag" id="q-practice" hidden>Practice round, doesn’t count</p>
       <div class="countdown" id="countdown">
         <svg viewBox="0 0 120 120" aria-hidden="true">
           <circle class="ring-bg" cx="60" cy="60" r="54" fill="none" stroke-width="9"></circle>
@@ -64,7 +67,7 @@
     <!-- Grading -->
     <section class="view view-grading" id="v-grading" hidden>
       <h1 class="grading-q" id="grading-q"></h1>
-      <p class="grading-help">Click an answer to see who wrote it. Click ✕ to cross out repeats and answers that don’t fit.</p>
+      <p class="grading-help">Click an answer to see who wrote it. Mark repeats and wrong answers so they don’t count. Click Undo to count one again.</p>
       <div class="board" id="board"></div>
       <div class="actions">
         <button class="btn btn-primary btn-xl" id="lock-btn" type="button">Lock in scores</button>
@@ -77,6 +80,7 @@
         <p class="results-round" id="res-round"></p>
         <h1 class="results-headline" id="res-headline"></h1>
         <div class="results-score" id="res-score"></div>
+        <p class="results-note" id="res-note"></p>
       </div>
       <div class="actions">
         <button class="btn btn-ghost" id="regrade-btn" type="button">Back to grading</button>
@@ -86,17 +90,33 @@
     </section>
 
     <!-- Game over -->
-    <section class="view view-results" id="v-final" hidden>
-      <div class="center-block">
-        <p class="results-round">Final score, rounds won</p>
-        <h1 class="results-headline" id="final-headline"></h1>
-        <div class="results-score" id="final-score"></div>
-        <p class="results-note" id="final-points"></p>
-      </div>
+    <section class="view view-final" id="v-final" hidden>
+      <h1 class="results-headline final-headline" id="final-headline"></h1>
+      <p class="results-note" id="final-mvp"></p>
+      <div class="final-cols" id="final-cols"></div>
       <div class="actions">
         <button class="btn btn-primary btn-xl" id="new-game-btn" type="button">New game</button>
       </div>
     </section>
+  </div>
+
+  <!-- Players and join code, available any time -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+      <div class="overlay-head">
+        <h2 class="overlay-title" id="overlay-title">Players</h2>
+        <button class="btn btn-ghost btn-sm" id="overlay-close" type="button">Close</button>
+      </div>
+      <div class="overlay-body">
+        <div class="join-card">
+          <p class="join-hint">Scan to join</p>
+          <div class="qr" id="qr-overlay"></div>
+          <p class="join-url" id="join-url-overlay"></p>
+        </div>
+        <div class="lobby-teams" id="overlay-teams"></div>
+      </div>
+    </div>
+  </div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
